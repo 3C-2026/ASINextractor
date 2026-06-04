@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Price Claim ASIN Extractor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #F0EDE6; --surface: #FFFFFF; --surface2: #EDEBE5;
+    --border: #D8D4CC; --border2: #C4BFB5;
+    --text: #1A1916; --text2: #6B6760; --text3: #9E9A94;
+    --accent: #1A1916; --accent-text: #F5F3EE;
+    --info-bg: #E8F0FE; --info-text: #1A4BA0;
+    --warn-bg: #FEF3E0; --warn-text: #9A5A00;
+    --dupe-bg: #FDEAEA; --dupe-text: #A32D2D; --dupe-border: #F7C1C1;
+    --success-bg: #EAF3DE; --success-text: #3B6D11;
+    --mono: 'IBM Plex Mono', monospace; --sans: 'DM Sans', sans-serif;
+    --radius: 10px; --radius-sm: 6px;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0F0E0C; --surface: #1A1916; --surface2: #222018;
+    --border: #2E2B24; --border2: #3E3A30;
+    --text: #F0EDE6; --text2: #9E9A90; --text3: #605C54;
+    --accent: #F0EDE6; --accent-text: #131210;
+    --info-bg: #0D1F3C; --info-text: #7EB3FF;
+    --warn-bg: #2A1E00; --warn-text: #FFB84D;
+    --dupe-bg: #2A0D0D; --dupe-text: #F09595; --dupe-border: #5A2020;
+    --success-bg: #0D1F0D; --success-text: #97C459;
+  }
+
+  body {
+    font-family: var(--sans);
+    background-color: var(--bg);
+    background-image: radial-gradient(circle at 20% 20%, rgba(100,80,40,0.07) 0%, transparent 60%),
+                      radial-gradient(circle at 80% 80%, rgba(60,50,30,0.06) 0%, transparent 55%),
+                      url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Ccircle fill='%23a09880' fill-opacity='0.04' cx='20' cy='20' r='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100vh;
+    padding: 2rem 1rem;
+    transition: background-color 0.2s, color 0.2s;
+  }
+
+  [data-theme="dark"] body {
+    background-image: radial-gradient(circle at 20% 20%, rgba(255,200,80,0.04) 0%, transparent 60%),
+                      radial-gradient(circle at 80% 80%, rgba(100,80,40,0.05) 0%, transparent 55%),
+                      url("data:image/svg+xml,%3Csvg width='40' height='40' viewBox='0 0 40 40' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Ccircle fill='%23ffffff' fill-opacity='0.015' cx='20' cy='20' r='1'/%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  .container { max-width: 1200px; margin: 0 auto; }
+
+  /* Header */
+  header { margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .header-left { display: flex; align-items: center; gap: 14px; }
+  .logo-wrap { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; flex-shrink: 0; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+  .logo-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .header-titles h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.3px; line-height: 1.2; }
+  .header-titles p { font-size: 12px; color: var(--text2); margin-top: 2px; }
+
+  .theme-toggle { display: flex; align-items: center; gap: 8px; flex-shrink: 0; cursor: pointer; }
+  .theme-toggle span { font-size: 12px; color: var(--text2); }
+  .toggle-track { width: 40px; height: 22px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--border); position: relative; transition: background 0.2s; flex-shrink: 0; }
+  .toggle-track.on { background: var(--accent); }
+  .toggle-thumb { width: 16px; height: 16px; border-radius: 99px; background: var(--surface); position: absolute; top: 2px; left: 2px; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+  .toggle-track.on .toggle-thumb { transform: translateX(18px); }
+  [data-theme="dark"] .toggle-thumb { background: var(--bg); }
+
+  /* Layout */
+  .main-layout { display: grid; grid-template-columns: 420px 1fr; gap: 1.5rem; align-items: start; }
+  @media (max-width: 820px) { .main-layout { grid-template-columns: 1fr; } }
+
+  .left-panel { display: flex; flex-direction: column; gap: 1rem; }
+  .col-label { font-size: 12px; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 8px; }
+
+  textarea { width: 100%; font-family: var(--mono); font-size: 12px; line-height: 1.6; padding: 12px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); resize: vertical; outline: none; transition: border-color 0.15s; }
+  textarea:focus { border-color: var(--border2); }
+  textarea::placeholder { color: var(--text3); }
+  #input { height: 320px; }
+
+  .btn-row { display: flex; gap: 8px; }
+
+  button { font-family: var(--sans); font-size: 13px; font-weight: 500; padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background 0.12s, border-color 0.12s; white-space: nowrap; }
+  button:hover { background: var(--surface2); border-color: var(--border2); }
+  button:active { transform: scale(0.98); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); flex: 1; justify-content: center; }
+  button.primary:hover { opacity: 0.85; }
+  button.ghost { color: var(--text2); background: transparent; }
+
+  .stats { display: none; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 8px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
+  .stat-label { font-size: 11px; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+  .stat-value { font-size: 24px; font-weight: 600; font-family: var(--mono); letter-spacing: -1px; }
+
+  .summary-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: none; }
+  .summary-card-title { font-size: 12px; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 10px; }
+
+  /* Right panel */
+  .right-panel { display: flex; flex-direction: column; }
+  .right-placeholder { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 2rem; display: flex; align-items: center; justify-content: center; min-height: 220px; }
+  .right-placeholder p { font-size: 13px; color: var(--text3); text-align: center; line-height: 1.6; }
+  .results-section { display: none; }
+
+  .tabs-bar { display: flex; border-bottom: 1px solid var(--border); overflow-x: auto; background: var(--surface); border-radius: var(--radius) var(--radius) 0 0; padding: 0 4px; }
+  .tab-btn { font-family: var(--sans); font-size: 13px; font-weight: 500; padding: 10px 14px; border: none; border-bottom: 2px solid transparent; background: transparent; color: var(--text2); cursor: pointer; white-space: nowrap; border-radius: 0; display: inline-flex; align-items: center; gap: 7px; transition: color 0.12s; margin-bottom: -1px; }
+  .tab-btn:hover { color: var(--text); background: var(--surface2); }
+  .tab-btn.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab-btn:active { transform: none; }
+  .tab-count { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 99px; background: var(--surface2); color: var(--text2); }
+  .tab-btn.active .tab-count { background: var(--info-bg); color: var(--info-text); }
+  .tab-panel { display: none; padding-top: 12px; }
+  .tab-panel.active { display: block; }
+
+  .asin-box { max-height: 300px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+  .empty-msg { font-size: 13px; color: var(--text3); padding: 10px 6px; line-height: 1.6; }
+  .asin-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface2); margin-bottom: 5px; gap: 8px; }
+  .asin-item:last-child { margin-bottom: 0; }
+  .asin-code { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--text); letter-spacing: 0.04em; }
+  .item-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .reason-tag { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--warn-bg); color: var(--warn-text); }
+  .copy-one { font-size: 11px; padding: 3px 8px; color: var(--text3); border-color: transparent; background: transparent; }
+  .copy-one:hover { color: var(--text); background: var(--surface); border-color: var(--border); }
+
+  .copy-btns { display: flex; gap: 8px; margin-top: 10px; }
+  .copy-btns button { flex: 1; justify-content: center; }
+  .csv-download-btn { width: 100%; justify-content: center; margin-top: 8px; background: var(--info-bg); color: var(--info-text); border-color: transparent; font-weight: 600; }
+
+  /* Template */
+  .template-section { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .template-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--surface2); cursor: pointer; user-select: none; }
+  .template-header:hover { filter: brightness(0.97); }
+  .template-header-left { display: flex; align-items: center; gap: 8px; }
+  .template-label { font-size: 11px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; }
+  .template-name { font-size: 13px; font-weight: 500; color: var(--text); }
+  .template-chevron { width: 14px; height: 14px; stroke: var(--text3); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; flex-shrink: 0; }
+  .template-chevron.open { transform: rotate(180deg); }
+  .template-body { display: none; padding: 14px; background: var(--surface); border-top: 1px solid var(--border); }
+  .template-body.open { display: block; }
+  .template-preview { font-family: var(--sans); font-size: 13px; line-height: 1.9; color: var(--text); white-space: pre-wrap; background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 14px 16px; margin-bottom: 12px; }
+  .asin-highlight { font-family: var(--mono); font-weight: 600; color: var(--info-text); }
+  .template-copy-btn { width: 100%; justify-content: center; }
+
+  .toast { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--success-text); color: #fff; font-size: 13px; font-weight: 500; padding: 10px 20px; border-radius: 99px; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none; white-space: nowrap; z-index: 999; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Inline Template Reference Panel */
+  .tpl-ref-wrap { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .tpl-ref-toggle { width: 100%; justify-content: space-between; background: var(--surface2); border: none; border-radius: 0; padding: 10px 14px; font-size: 13px; color: var(--text2); }
+  .tpl-ref-toggle:hover { background: var(--border); color: var(--text); border-color: transparent; }
+  .tpl-ref-chev { width: 14px; height: 14px; stroke: var(--text3); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s; flex-shrink: 0; }
+  .tpl-ref-chev.open { transform: rotate(180deg); }
+  .tpl-ref-body { display: none; border-top: 1px solid var(--border); max-height: 460px; overflow-y: auto; }
+  .tpl-ref-body.open { display: block; }
+  .tpl-ref-item { border-bottom: 1px solid var(--border); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .tpl-ref-item:last-child { border-bottom: none; }
+  .tpl-ref-item-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .tpl-ref-item-meta { display: flex; flex-direction: column; gap: 3px; }
+  .tpl-ref-item-name { font-size: 12px; font-weight: 600; color: var(--text); }
+  .tpl-ref-item-reason { font-size: 11px; color: var(--text2); }
+  .tpl-ref-variants { display: flex; flex-direction: column; gap: 6px; }
+  .tpl-ref-variant { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+  .tpl-ref-variant-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; padding: 5px 10px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .tpl-ref-variant-label.standard { color: var(--success-text); background: var(--success-bg); }
+  .tpl-ref-variant-label.bulk { color: var(--info-text); background: var(--info-bg); }
+  .tpl-ref-variant-label.single { color: var(--warn-text); background: var(--warn-bg); }
+  .tpl-ref-preview { font-size: 11px; font-family: var(--sans); line-height: 1.7; color: var(--text2); white-space: pre-wrap; padding: 8px 10px; }
+  .tpl-ref-copy { font-size: 11px; padding: 5px 10px; margin: 0 10px 8px; justify-content: center; width: calc(100% - 20px); }
+
+  footer { margin-top: 2.5rem; font-size: 12px; color: var(--text3); text-align: center; }
+  svg.icon { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="header-left">
+      <div class="logo-wrap">
+        <img src="data:image/jpeg;base64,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" alt="Logo">
+      </div>
+      <div class="header-titles">
+        <h1>Price Claim ASIN Extractor</h1>
+        <p>Paste any text — ASINs starting with B0 captured and grouped by reason</p>
+      </div>
+    </div>
+    <div class="theme-toggle" onclick="toggleTheme()" title="Toggle light/dark mode">
+      <span id="theme-label">Light</span>
+      <div class="toggle-track" id="toggle-track">
+        <div class="toggle-thumb"></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="main-layout">
+
+    <div class="left-panel">
+      <div>
+        <div class="col-label">Paste text</div>
+        <textarea id="input" placeholder="Paste any text here — ASINs starting with B0 will be captured automatically.&#10;&#10;Reasons like ASIN_MISMATCH will also be detected.&#10;&#10;Tip: Ctrl+Enter to extract quickly."></textarea>
+      </div>
+      <div class="btn-row">
+        <button class="primary" onclick="extractASINs()">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          Extract ASINs
+        </button>
+        <button class="ghost" onclick="clearInput()">
+          <svg class="icon" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          Clear
+        </button>
+      </div>
+      <div class="stats" id="stats">
+        <div class="stat-card"><div class="stat-label">Total</div><div class="stat-value" id="stat-total">0</div></div>
+        <div class="stat-card"><div class="stat-label">Unique</div><div class="stat-value" id="stat-unique">0</div></div>
+        <div class="stat-card"><div class="stat-label">Reasons</div><div class="stat-value" id="stat-reasons">0</div></div>
+        <div class="stat-card" id="stat-dupe-card" style="display:none;border-color:var(--dupe-border);background:var(--dupe-bg);"><div class="stat-label" style="color:var(--dupe-text);opacity:0.8;">Duplicates</div><div class="stat-value" id="stat-dupes" style="color:var(--dupe-text);">0</div></div>
+      </div>
+
+      <div class="summary-card" id="summary-card">
+        <div class="summary-card-title">Breakdown</div>
+        <div id="reason-summary" style="display:flex;flex-direction:column;gap:7px;"></div>
+      </div>
+
+      <!-- Inline Template Reference Panel -->
+      <div class="tpl-ref-wrap">
+        <button class="tpl-ref-toggle" id="tpl-ref-toggle" onclick="toggleTplRef()">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            View All Templates
+          </div>
+          <svg class="tpl-ref-chev" id="tpl-ref-chev" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="tpl-ref-body" id="tpl-ref-body"></div>
+      </div>
+
+    </div>
+
+    <div class="right-panel">
+      <div class="right-placeholder" id="right-placeholder">
+        <p>Extract ASINs from the left panel<br>to see results grouped by reason here.</p>
+      </div>
+      <div class="results-section" id="results-section">
+        <div class="tabs-bar" id="tabs-bar"></div>
+        <div id="tab-panels"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <footer>Price Claim ASIN Extractor &mdash; no data is sent anywhere.</footer>
+</div>
+
+<div class="toast" id="toast">
+  <svg style="width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+  <span id="toast-msg">Copied!</span>
+</div>
+
+<script>
+let currentASINs = [];
+let currentGroups = {};
+let activeTab = null;
+
+const REASON_ALIASES = {
+  'ASIN_MISMATCH':              'ASIN Mismatch',
+  'PRICE_CLAIM':                'Price Claim',
+  'SHORTAGE':                   'Shortage',
+  'QUANTITY_DISCREPANCY':       'Quantity Discrepancy',
+  'PRODUCT_COST_NOT_UPDATED':   'Product cost not updated or registered in the system',
+  'COST_NOT_REGISTERED':        'Product cost not updated or registered in the system',
+  'COST_NOT_UPDATED':           'Product cost not updated or registered in the system',
+  'PRODUCT_COST_NOT_ACTIVE':    'Product cost not active',
+  'COST_NOT_ACTIVE':            'Product cost not active',
+  'DEALBUY':                    'Dealbuy',
+  'DEAL_BUY':                   'Dealbuy',
+  'COST_LOWERED':               'Cost lowered post purchase order confirmation',
+  'COST_LOWERED_POST_PO':       'Cost lowered post purchase order confirmation',
+  'COST_LOWERED_POST_PURCHASE': 'Cost lowered post purchase order confirmation',
+  'NO_REASON':                  'No Reason',
+  'DISPUTE_COMMENTS':           'No Reason',
+};
+
+const TEMPLATES = {
+  'ASIN_MISMATCH': {
+    name: 'Template 1 — ASIN Mismatch',
+    label: 'ASIN Mismatch',
+    before: 'Hi,\n\nWe are disputing this price discrepancy due to an ASIN Mismatch.\n\nThe item ordered and delivered are the following ASINs:\n',
+    after:  '\n\nPlease investigate and reverse the deduction, as needed.\n\nThanks.',
+    includeASINs: true,
+    bulkText: 'Hi,\n\nWe are disputing this price discrepancy due to an ASIN Mismatch.\n\nPlease investigate and reverse the deduction, as needed.\nThe file for the list of ASINs with price discrepancy has been attached for your reference.\n\nThanks.',
+  },
+  'PRODUCT_COST_NOT_UPDATED': {
+    name: 'Template 2 — Product cost not updated or registered',
+    label: 'Product cost not updated or registered in the system',
+    before: 'Hi,\n\nWe are disputing the price charged for ASINs:\n',
+    after:  '\n\nThe system is currently reflecting outdated or unregistered pricing. Please adjust the invoice to the correct amount and update the system record for this ASINs to prevent future errors.\n\nThanks.',
+    includeASINs: true,
+    bulkText: 'Hi,\n\nWe are disputing the price charged for the following ASINs attached to this request.\n\nThe system is currently reflecting outdated or unregistered pricing. Please adjust the invoice to the correct amount and update the system record for this SKU to prevent future errors.\n\nThanks.',
+  },
+  'COST_LOWERED': {
+    name: 'Template 3 — Cost lowered post purchase order confirmation',
+    label: 'Cost lowered post purchase order confirmation',
+    before: 'Hi,\n\nWe are disputing the price claim for the following ASINs with the reason "Cost lowered post purchase order confirm.\n',
+    after:  '\n\nPlease adjust the price upward to match the invoice rate and update the record for this PO to resolve the discrepancy.\n\nThanks.',
+    includeASINs: true,
+    bulkText: 'Hi,\n\nWe are disputing the price claim for the followings ASINs with the reason "Cost lowered post purchase order confirm.\n\nPlease adjust the price upward to match the invoice rate and update the record for this PO to resolve the discrepancy.\nThe file for the list of ASINs with price discrepancy has been attached for your reference.\n\nThanks.',
+  },
+  'NO_REASON': {
+    name: 'Template 4 — No Reason',
+    label: 'No Reason',
+    before: 'Hi,\n\nWe would like to dispute the price deduction applied to this invoice.\n\nOur internal review shows no clear justification or root cause for this adjustment. Could you please provide the specific reasoning behind this charge?\n\nIf this was applied in error, we kindly request a full reversal of this deduction.\n\nThanks,',
+    after:  '',
+    includeASINs: false,
+    bulkText: null,
+  },
+};
+
+// Safe storage for template text (avoids JSON.stringify in onclick attributes)
+const templateTextMap = {};
+
+function friendlyReason(code) {
+  return REASON_ALIASES[code] || code.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('theme-label').textContent = isDark ? 'Light' : 'Dark';
+  document.getElementById('toggle-track').classList.toggle('on', !isDark);
+}
+
+(function initTheme() {
+  if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.getElementById('theme-label').textContent = 'Dark';
+    document.getElementById('toggle-track').classList.add('on');
+  }
+})();
+
+function extractASINs() {
+  const text = document.getElementById('input').value;
+  if (!text.trim()) return;
+
+  const PHRASE_PATTERNS = [
+    { key: 'ASIN_MISMATCH',           pattern: /ASIN[\s_]Mismatch|ASIN_MISMATCH/i },
+    { key: 'PRODUCT_COST_NOT_UPDATED', pattern: /product\s+cost\s+not\s+(updated|registered)/i },
+    { key: 'PRODUCT_COST_NOT_ACTIVE',  pattern: /product\s+cost\s+not\s+active/i },
+    { key: 'DEALBUY',                  pattern: /deal\s*buy/i },
+    { key: 'COST_LOWERED',             pattern: /cost\s+lowered\s+post/i },
+    { key: 'PRICE_CLAIM',              pattern: /price[\s_]claim/i },
+    { key: 'SHORTAGE',                 pattern: /\bshortage\b/i },
+    { key: 'QUANTITY_DISCREPANCY',     pattern: /quantity[\s_]discrepancy/i },
+    { key: 'DISPUTE_COMMENTS',         pattern: /dispute\s+comments?/i },
+  ];
+
+  const NOISE = new Set(['USD','PO','ID','US','UK','EU','NA','OR','AND','THE','FOR','ASIN','MSKU','ITEM','MORE','INFO','STEP','ALL','SELECT']);
+  const asinPattern = /\bB0[0-9A-Z]{8}\b/;
+  const asinGlobal  = /\bB0[0-9A-Z]{8}\b/g;
+  const capsPattern = /\b([A-Z][A-Z_]{3,})\b/g;
+
+  function detectReason(chunk) {
+    for (const { key, pattern } of PHRASE_PATTERNS) {
+      if (pattern.test(chunk)) return key;
+    }
+    let m;
+    while ((m = capsPattern.exec(chunk)) !== null) {
+      const c = m[1];
+      if (!NOISE.has(c) && !asinPattern.test(c)) { capsPattern.lastIndex = 0; return c; }
+    }
+    capsPattern.lastIndex = 0;
+    return null;
+  }
+
+  const lines = text.split('\n');
+  const asinReasonMap = {};
+
+  lines.forEach((line, idx) => {
+    const asinMatch = line.match(asinPattern);
+    if (!asinMatch) return;
+    const asin = asinMatch[0];
+    if (asinReasonMap[asin]) return;
+    const win = lines.slice(idx, idx + 6).join('\n');
+    asinReasonMap[asin] = detectReason(win) || 'NO_REASON';
+  });
+
+  // Special: detect "Price Variance reason:\nSome Reason" blocks
+  // Any ASIN in the preceding "Matched ASIN details" block gets that reason
+  const priceVarianceBlocks = [];
+  lines.forEach((line, idx) => {
+    const pvMatch = line.match(/price\s+variance\s+reason\s*[:\-]/i);
+    if (pvMatch) {
+      const reasonLine = (lines[idx + 1] || '').trim();
+      if (reasonLine) priceVarianceBlocks.push({ lineIdx: idx, reason: reasonLine });
+    }
+  });
+
+  if (priceVarianceBlocks.length) {
+    priceVarianceBlocks.forEach(({ lineIdx, reason }) => {
+      // Detect the reason phrase from the reason line
+      let detectedKey = null;
+      for (const { key, pattern } of PHRASE_PATTERNS) {
+        if (pattern.test(reason)) { detectedKey = key; break; }
+      }
+      if (!detectedKey) detectedKey = reason.toUpperCase().replace(/\s+/g, '_');
+
+      // Scan backwards from the "Price Variance reason:" line to find ASINs in this block
+      // Stop at previous "Price Variance reason:" or "Matched ASIN details" anchor
+      for (let i = lineIdx - 1; i >= Math.max(0, lineIdx - 30); i--) {
+        const m = lines[i].match(asinPattern);
+        if (m) {
+          // Only override if not already set or was NO_REASON
+          if (!asinReasonMap[m[0]] || asinReasonMap[m[0]] === 'NO_REASON') {
+            asinReasonMap[m[0]] = detectedKey;
+          }
+        }
+      }
+    });
+  }
+
+  const allASINs = [...new Set(text.match(asinGlobal) || [])];
+  allASINs.forEach(asin => {
+    if (asinReasonMap[asin]) return;
+    const pos = text.indexOf(asin);
+    const chunk = text.slice(Math.max(0, pos - 30), pos + 300);
+    asinReasonMap[asin] = detectReason(chunk) || 'NO_REASON';
+  });
+
+  currentASINs = allASINs;
+  if (currentASINs.length === 0) { alert('No ASINs starting with B0 found in the pasted text.'); return; }
+
+  // Count raw occurrences to find duplicates
+  const rawMatches = text.match(asinGlobal) || [];
+  const rawCounts = {};
+  rawMatches.forEach(a => rawCounts[a] = (rawCounts[a] || 0) + 1);
+  const duplicateASINs = currentASINs.filter(a => rawCounts[a] > 1);
+
+  currentGroups = {};
+  currentASINs.forEach(asin => {
+    const r = asinReasonMap[asin] || 'NO_REASON';
+    if (!currentGroups[r]) currentGroups[r] = [];
+    currentGroups[r].push(asin);
+  });
+
+  document.getElementById('stat-total').textContent = currentASINs.length;
+  document.getElementById('stat-unique').textContent = currentASINs.length;
+  document.getElementById('stat-reasons').textContent = Object.keys(currentGroups).length;
+
+  // Duplicate stat card — always show after extraction
+  document.getElementById('stat-dupes').textContent = duplicateASINs.length;
+  document.getElementById('stat-dupe-card').style.display = 'block';
+
+  document.getElementById('stats').style.display = 'grid';
+
+  document.getElementById('summary-card').style.display = 'block';
+  document.getElementById('reason-summary').innerHTML = Object.entries(currentGroups).map(([code, asins]) => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:var(--radius-sm);background:var(--surface2);border:1px solid var(--border);">
+      <span style="font-size:13px;font-weight:500;">${escapeHTML(friendlyReason(code))}</span>
+      <span style="font-family:var(--mono);font-size:13px;font-weight:600;color:var(--info-text);">${asins.length}</span>
+    </div>`).join('');
+
+  renderTabs(currentGroups);
+}
+
+function renderTabs(groups) {
+  document.getElementById('right-placeholder').style.display = 'none';
+  document.getElementById('results-section').style.display = 'block';
+
+  const allASINs = Object.values(groups).flat();
+  const tabs = [
+    { key: '__all__', label: 'All ASINs', asins: allASINs },
+    ...Object.entries(groups).map(([k, v]) => ({ key: k, label: friendlyReason(k), asins: v }))
+  ];
+
+  document.getElementById('tabs-bar').innerHTML = tabs.map((t, i) => `
+    <button class="tab-btn${i === 0 ? ' active' : ''}" onclick="switchTab('${escapeAttr(t.key)}')" id="tab_${escapeAttr(t.key)}">
+      ${escapeHTML(t.label)}<span class="tab-count">${t.asins.length}</span>
+    </button>`).join('');
+
+  const panelsEl = document.getElementById('tab-panels');
+  panelsEl.innerHTML = tabs.map((t, i) => {
+    const isAll = t.key === '__all__';
+    const templateHTML = buildTemplateSection(t.key, t.asins);
+    const csvBtn = t.asins.length > 20
+      ? `<button class="csv-download-btn" data-tabkey="${escapeAttr(t.key)}">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Download CSV (${t.asins.length} ASINs)
+        </button>`
+      : '';
+    return `
+    <div class="tab-panel${i === 0 ? ' active' : ''}" id="panel_${escapeAttr(t.key)}">
+      <div class="asin-box">${buildAsinList(t.asins, isAll ? groups : null)}</div>
+      <div class="copy-btns">
+        <button onclick="copyTabColumn('${escapeAttr(t.key)}')">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          Copy as column
+        </button>
+        <button onclick="copyTabComma('${escapeAttr(t.key)}')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+          Copy as comma separated
+        </button>
+      </div>
+      ${csvBtn}
+      ${templateHTML}
+    </div>`;
+  }).join('');
+
+  // Attach template copy buttons via event listeners (avoids inline onclick + multiline text issues)
+  panelsEl.querySelectorAll('.template-copy-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const mapKey = this.getAttribute('data-mapkey');
+      const text = templateTextMap[mapKey];
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => showToast('Template copied!'));
+    });
+  });
+
+  // Attach CSV download buttons
+  panelsEl.querySelectorAll('.csv-download-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const tabKey = this.getAttribute('data-tabkey');
+      const asins = tabKey === '__all__' ? currentASINs : (currentGroups[tabKey] || []);
+      if (!asins.length) return;
+      const csvContent = 'ASIN\n' + asins.join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const label = tabKey === '__all__' ? 'all-asins' : tabKey.toLowerCase().replace(/_/g, '-');
+      a.download = `asins-${label}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV downloaded!');
+    });
+  });
+
+  activeTab = '__all__';
+}
+
+function buildTemplateSection(key, asins) {
+  // Resolve aliased keys (e.g. DISPUTE_COMMENTS → NO_REASON template)
+  const resolvedKey = REASON_ALIASES[key] === 'No Reason' ? 'NO_REASON' : key;
+  const tpl = TEMPLATES[resolvedKey];
+  if (!tpl) return '';
+
+  const isBulk = asins.length > 20;
+  const mapKey = 'tpl_' + escapeAttr(key);
+
+  let previewHTML, fullText;
+
+  if (isBulk && tpl.bulkText) {
+    // Use bulk template — no ASINs embedded
+    fullText = tpl.bulkText;
+    previewHTML = escapeHTML(tpl.bulkText);
+  } else if (tpl.includeASINs && asins.length) {
+    const asinBlock = asins.join('\n');
+    const asinHighlighted = asins.map(a => `<span class="asin-highlight">${a}</span>`).join('\n');
+    previewHTML = escapeHTML(tpl.before) + asinHighlighted + escapeHTML(tpl.after);
+    fullText = tpl.before + asinBlock + tpl.after;
+  } else {
+    previewHTML = escapeHTML(tpl.before + tpl.after);
+    fullText = tpl.before + tpl.after;
+  }
+
+  templateTextMap[mapKey] = fullText;
+
+  const bulkNote = isBulk && tpl.bulkText
+    ? `<div style="font-size:11px;color:var(--info-text);background:var(--info-bg);border-radius:var(--radius-sm);padding:6px 10px;margin-bottom:10px;">
+        ASINs exceed 20 — using attachment template. Download the CSV above to attach to your dispute.
+       </div>`
+    : '';
+
+  return `
+  <div class="template-section">
+    <div class="template-header" onclick="toggleTemplate('${escapeAttr(key)}')">
+      <div class="template-header-left">
+        <svg class="icon" style="stroke:var(--text2);" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span class="template-label">Template</span>
+        <span class="template-name">${escapeHTML(tpl.name)}</span>
+      </div>
+      <svg class="template-chevron" id="tplchev_${escapeAttr(key)}" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+    </div>
+    <div class="template-body" id="tplbody_${escapeAttr(key)}">
+      ${bulkNote}
+      <div class="template-preview">${previewHTML}</div>
+      <button class="template-copy-btn" data-mapkey="${mapKey}">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+        Copy template${isBulk && tpl.bulkText ? '' : ' with ASINs'}
+      </button>
+    </div>
+  </div>`;
+}
+
+function toggleTemplate(key) {
+  const body = document.getElementById('tplbody_' + key);
+  const chev = document.getElementById('tplchev_' + key);
+  const open = body.classList.toggle('open');
+  chev.classList.toggle('open', open);
+}
+
+function buildAsinList(asins, groupsForAll) {
+  if (!asins.length) return '<p class="empty-msg">No ASINs in this group.</p>';
+  return asins.map(asin => {
+    const reasonTag = groupsForAll
+      ? `<span class="reason-tag">${escapeHTML(friendlyReason(Object.keys(groupsForAll).find(k => groupsForAll[k].includes(asin)) || ''))}</span>`
+      : '';
+    return `<div class="asin-item">
+      <span class="asin-code">${asin}</span>
+      <div class="item-right">${reasonTag}<button class="copy-one" onclick="copySingle('${asin}')">Copy</button></div>
+    </div>`;
+  }).join('');
+}
+
+function switchTab(key) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  const btn = document.getElementById('tab_' + key);
+  const panel = document.getElementById('panel_' + key);
+  if (btn) btn.classList.add('active');
+  if (panel) panel.classList.add('active');
+  activeTab = key;
+}
+
+function getTabASINs(key) {
+  if (key === '__all__') return currentASINs;
+  return currentGroups[key] || [];
+}
+
+function copyTabColumn(key) {
+  const asins = getTabASINs(key);
+  if (!asins.length) return;
+  navigator.clipboard.writeText(asins.join('\n')).then(showToast);
+}
+
+function copyTabComma(key) {
+  const asins = getTabASINs(key);
+  if (!asins.length) return;
+  navigator.clipboard.writeText(asins.join(',')).then(showToast);
+}
+
+function copySingle(asin) {
+  navigator.clipboard.writeText(asin).then(showToast);
+}
+
+function clearInput() {
+  document.getElementById('input').value = '';
+  document.getElementById('results-section').style.display = 'none';
+  document.getElementById('right-placeholder').style.display = 'flex';
+  document.getElementById('stats').style.display = 'none';
+  document.getElementById('summary-card').style.display = 'none';
+  currentASINs = [];
+  currentGroups = {};
+}
+
+let tplRefBuilt = false;
+
+function toggleTplRef() {
+  const body = document.getElementById('tpl-ref-body');
+  const chev = document.getElementById('tpl-ref-chev');
+  const isOpen = body.classList.toggle('open');
+  chev.classList.toggle('open', isOpen);
+
+  if (isOpen && !tplRefBuilt) {
+    tplRefBuilt = true;
+    body.innerHTML = Object.entries(TEMPLATES).map(([key, tpl]) => {
+      const stdText = tpl.includeASINs
+        ? (tpl.before + '[ASIN list inserted here]' + tpl.after)
+        : (tpl.before + tpl.after);
+      const bulkText = tpl.bulkText || null;
+      const stdKey = 'ref_std_' + escapeAttr(key);
+      const bulkKey = 'ref_bulk_' + escapeAttr(key);
+      templateTextMap[stdKey] = stdText;
+      if (bulkText) templateTextMap[bulkKey] = bulkText;
+
+      const stdVariant = `
+        <div class="tpl-ref-variant">
+          <div class="tpl-ref-variant-label ${tpl.includeASINs ? 'standard' : 'single'}">
+            ${tpl.includeASINs ? '≤ 20 ASINs — Standard' : 'No ASINs needed'}
+          </div>
+          <div class="tpl-ref-preview">${escapeHTML(stdText)}</div>
+          <button class="tpl-ref-copy template-copy-btn" data-mapkey="${stdKey}">
+            <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            Copy
+          </button>
+        </div>`;
+
+      const bulkVariant = bulkText ? `
+        <div class="tpl-ref-variant">
+          <div class="tpl-ref-variant-label bulk">
+            &gt; 20 ASINs — Attach CSV
+          </div>
+          <div class="tpl-ref-preview">${escapeHTML(bulkText)}</div>
+          <button class="tpl-ref-copy template-copy-btn" data-mapkey="${bulkKey}">
+            <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+            Copy
+          </button>
+        </div>` : '';
+
+      return `
+      <div class="tpl-ref-item">
+        <div class="tpl-ref-item-header">
+          <div class="tpl-ref-item-meta">
+            <span class="tpl-ref-item-name">${escapeHTML(tpl.name)}</span>
+            <span class="tpl-ref-item-reason">${escapeHTML(tpl.label || '')}</span>
+          </div>
+        </div>
+        <div class="tpl-ref-variants">
+          ${stdVariant}
+          ${bulkVariant}
+        </div>
+      </div>`;
+    }).join('');
+
+    // Wire copy buttons
+    body.querySelectorAll('.template-copy-btn').forEach(btn => {
+      btn.addEventListener('click', function() {
+        const text = templateTextMap[this.getAttribute('data-mapkey')];
+        if (!text) return;
+        navigator.clipboard.writeText(text).then(() => showToast('Template copied!'));
+      });
+    });
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg || 'Copied!';
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function escapeHTML(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function escapeAttr(str) {
+  return String(str).replace(/[^a-zA-Z0-9_]/g, '_');
+}
+
+document.getElementById('input').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') extractASINs();
+});
+</script>
+</body>
+</html>
